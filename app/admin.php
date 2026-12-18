@@ -1,0 +1,325 @@
+<?php
+$tab = $_GET["tab"] ?? "home";
+echo '<h1>مدیریت فروشگاه</h1><nav class="tabs">';
+foreach (
+    [
+        "home" => "گزارش",
+        "products" => "کالاها",
+        "orders" => "سفارش‌ها",
+        "users" => "کاربران",
+        "store" => "فروشگاه",
+        "payment" => "زرین‌پال",
+        "smtp" => "ایمیل",
+        "events" => "رویدادها",
+    ]
+    as $k => $label
+) {
+    linkTo("admin?tab=$k", $label, $k === $tab ? "hot" : "");
+}
+echo "</nav>";
+switch ($tab) {
+    case "home":
+        $s = row(
+            "SELECT COUNT(*) n,COALESCE(SUM(total),0) income FROM orders WHERE status='paid'",
+        );
+        echo '<section class="box"><h2>فروش ' .
+            money($s["income"]) .
+            "</h2>" .
+            fa($s["n"]) .
+            " سفارش پرداخت شده · " .
+            fa(q("SELECT COUNT(*) FROM users")->fetchColumn()) .
+            " کاربر<h3>فروش روزانه در ۳۰ روز گذشته</h3>";
+        $days = q(
+            "SELECT DATE(paid) d,SUM(total) total FROM orders WHERE paid>NOW()-INTERVAL 30 DAY GROUP BY DATE(paid) ORDER BY d",
+        )->fetchAll();
+        foreach ($days as $day) {
+            echo "<p>" .
+                mb_substr(dateFa($day["d"]), 0, 10) .
+                ' <meter max="' .
+                max(array_column($days, "total")) .
+                '" value="' .
+                $day["total"] .
+                '"></meter> ' .
+                money($day["total"]) .
+                "</p>";
+        }
+        if (!$days) {
+            echo "هنوز فروشی ثبت نشده است.";
+        }
+        echo "</section><h2>موجودی کمتر از پنج</h2>";
+        grid(
+            q(
+                "SELECT * FROM products WHERE kind='physical' AND stock<5 AND active=1",
+            ),
+        );
+        break;
+    case "products":
+        linkTo("admin?tab=edit", "+ افزودن محصول", "btn");
+        foreach (q("SELECT * FROM products ORDER BY id DESC") as $p) {
+            echo '<div class="box row"><img class="mini" src="' .
+                img($p["image"]) .
+                '" alt=""> #' .
+                fa($p["id"]) .
+                " " .
+                h($p["title"]) .
+                " · " .
+                ($p["active"] ? "فعال" : "مخفی") .
+                " · " .
+                money($p["sale"] ?: $p["price"]);
+            linkTo("admin?tab=edit&id=" . $p["id"], "ویرایش");
+            echo "</div>";
+        }
+        echo "<h2>دسته‌بندی‌ها</h2>";
+        foreach (array_merge([["id" => 0, "title" => ""]], $cats) as $c) {
+            form("category", $c["id"], "row");
+            field("title", "عنوان", $c["title"]);
+            endForm($c["id"] ? "تغییر" : "افزودن");
+        }
+        break;
+    case "edit":
+        $tab = "products";
+        $p = $id ? row("SELECT * FROM products WHERE id=?", $id) : [];
+        form("product", $id, "box stack");
+        if ($id) {
+            hidden("kind", $p["kind"]);
+            echo $p["file"] ? "دانلودی" : "فیزیکی";
+        } else {
+            pick(
+                "kind",
+                "نوع محصول",
+                ["physical" => "فیزیکی", "digital" => "دانلودی"],
+                "physical",
+            );
+        }
+        field("title", "عنوان", $p["title"] ?? "", "text", "required");
+        pick(
+            "cat",
+            "دسته‌بندی",
+            array_column($cats, "title", "id"),
+            $p["cat"] ?? 0,
+        );
+        foreach (
+            [
+                "price" => "قیمت (تومان)",
+                "sale" => "قیمت با تخفیف (صفر یعنی بدون تخفیف)",
+            ]
+            as $k => $label
+        ) {
+            field($k, $label, $p[$k] ?? 0, "number", 'min="0" required');
+        }
+        echo '<div id="physical">';
+        field("stock", "موجودی آزاد", $p["stock"] ?? 0, "number");
+        field("weight", "وزن به گرم", $p["weight"] ?? 0, "number");
+        echo '</div><div id="digital">';
+        field("file", "فایل فروشی " . ($p["filename"] ?? ""), "", "file");
+        field("days", "اعتبار دانلود به روز", $p["days"] ?? 3, "number");
+        echo "</div>";
+        area("details", "توضیحات", $p["details"] ?? "");
+        area("spec", "مشخصات", $p["spec"] ?? "");
+        foreach (
+            [
+                "image" => "تصویر اصلی",
+                "extra" => "تصویر دوم",
+                "third" => "تصویر سوم",
+            ]
+            as $k => $label
+        ) {
+            field($k, $label, "", "file", 'accept="image/*"');
+        }
+        echo '<label><input type="checkbox" name="active" ' .
+            ($p["active"] ?? 1 ? "checked" : "") .
+            "> نمایش در فروشگاه</label>";
+        endForm();
+        break;
+    case "store":
+        form("store", 0, "stack box");
+        foreach (
+            [
+                "title" => "نام فروشگاه",
+                "contact" => "اطلاعات تماس",
+                "shipping" => "کرایه ثابت (تومان)",
+                "headline" => "تیتر اول",
+                "link" => "شماره محصول اول",
+                "headline2" => "تیتر دوم",
+                "link2" => "شماره محصول دوم",
+            ]
+            as $k => $label
+        ) {
+            field(
+                $k,
+                $label,
+                opt($k) === "" ? ($k === "link2" ? 0 : "") : opt($k),
+                in_array($k, ["shipping", "link", "link2"]) ? "number" : "text",
+            );
+        }
+        foreach (
+            ["logo" => "لوگو", "banner" => "بنر اول", "banner2" => "بنر دوم"]
+            as $k => $label
+        ) {
+            field($k, $label, "", "file");
+        }
+        endForm();
+        break;
+    case "orders":
+        foreach (
+            q(
+                "SELECT o.*,u.email FROM orders o JOIN users u ON o.uid=u.id ORDER BY o.id DESC",
+            )
+            as $o
+        ) {
+            echo '<div class="box">#' .
+                fa($o["id"]) .
+                " · " .
+                dateFa($o["created"]) .
+                " · " .
+                h($o["email"]) .
+                " · " .
+                money($o["total"]) .
+                " · " .
+                statusFa($o["status"]);
+            summaryItems($o);
+            if ($o["status"] === "paid") {
+                if ($o["address"]) {
+                    form("ship", $o["id"], "row");
+                    $list = ["آماده‌سازی", "ارسال شده", "تحویل شده"];
+                    pick(
+                        "stage",
+                        "وضعیت",
+                        array_combine($list, $list),
+                        $o["stage"],
+                    );
+                    field("tracking", "کد رهگیری", $o["tracking"]);
+                    endForm();
+                }
+                foreach (
+                    q(
+                        "SELECT * FROM items WHERE oid=? AND file IS NOT NULL",
+                        $o["id"],
+                    )
+                    as $i
+                ) {
+                    echo "<p>" .
+                        h($i["title"]) .
+                        " · " .
+                        dateFa($i["deadline"]) .
+                        "</p>";
+                    button("extend", $i["id"], "تمدید");
+                    button("revoke", $i["id"], "لغو دانلود");
+                }
+                button("resendOrder", $o["id"], "ارسال مجدد رسید");
+            }
+            echo "</div>";
+        }
+        break;
+    case "users":
+        foreach (q("SELECT * FROM users ORDER BY id DESC") as $u) {
+            echo '<div class="box line">' .
+                h($u["name"] . " " . $u["email"]) .
+                " · " .
+                ($u["verified"] ? "تأیید شده" : "تأیید نشده");
+            if (!$u["admin"]) {
+                button(
+                    "block",
+                    $u["id"],
+                    $u["blocked"] ? "رفع مسدودی" : "مسدود کردن",
+                );
+            }
+            echo "</div>";
+        }
+        break;
+    case "payment":
+        form("payment", 0, "box stack");
+        pick(
+            "mode",
+            "وضعیت درگاه",
+            ["off" => "غیرفعال", "sandbox" => "آزمایشی", "live" => "واقعی"] +
+                ($cfg["local"]
+                    ? ["local" => "شبیه‌سازی محلی بدون دریافت وجه"]
+                    : []),
+            opt("mode"),
+        );
+        field(
+            "merchant",
+            "شناسه پذیرنده (برای حفظ مقدار قبلی خالی بگذارید)",
+            "",
+            "password",
+            'autocomplete="new-password"',
+        );
+        echo h(url("callback"));
+        endForm();
+        echo "<h2>تراکنش‌ها</h2>";
+        foreach (q("SELECT * FROM payments ORDER BY id DESC") as $p) {
+            echo '<p class="box">سفارش #' .
+                fa($p["oid"]) .
+                " · " .
+                dateFa($p["created"]) .
+                " · " .
+                h(
+                    $p["state"] .
+                        " " .
+                        $p["mode"] .
+                        " " .
+                        $p["ref"] .
+                        " " .
+                        $p["authority"],
+                ) .
+                "</p>";
+        }
+        break;
+    case "smtp":
+        form("adminEmail", 0, "box stack");
+        field("email", "ایمیل مدیر", $me["email"], "email");
+        field("current", "رمز فعلی مدیر", "", "password");
+        endForm("تغییر ایمیل مدیر");
+        form("smtp", 0, "box stack");
+        foreach (
+            [
+                "smtp" => "سرور SMTP",
+                "port" => "پورت",
+                "username" => "نام کاربری",
+                "from" => "ایمیل فرستنده",
+            ]
+            as $k => $label
+        ) {
+            field($k, $label, opt($k));
+        }
+        field(
+            "password",
+            "رمز جدید SMTP",
+            "",
+            "password",
+            'autocomplete="new-password"',
+        );
+        pick(
+            "tls",
+            "رمزنگاری",
+            ["tls" => "STARTTLS", "ssl" => "SMTPS"],
+            opt("tls"),
+        );
+        endForm();
+        button("test", 0, "ارسال آزمایشی به ایمیل مدیر");
+        foreach (q("SELECT * FROM mail ORDER BY id DESC LIMIT 100") as $m) {
+            echo '<div class="box line">' .
+                h($m["recipient"] . " · " . $m["subject"]) .
+                " · " .
+                ($m["sent"] ? "ارسال شد" : "تلاش‌ها " . fa($m["attempts"]));
+            if (!$m["sent"]) {
+                button("retry", $m["id"], "تلاش دوباره");
+            }
+            echo "</div>";
+        }
+        break;
+    case "events":
+        foreach (
+            q("SELECT * FROM events ORDER BY id DESC LIMIT 150")
+            as $event
+        ) {
+            echo "<p>" .
+                dateFa($event["created"]) .
+                " · #" .
+                fa($event["actor"]) .
+                " · " .
+                h($event["event"]) .
+                "</p>";
+        }
+}

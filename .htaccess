@@ -1,5 +1,5 @@
 Options -Indexes -MultiViews
 RewriteEngine On
 RewriteRule ^(private|app|tests)(/|$)|(^|/)\. - [F,NC]
-RewriteRule ^(assets/[a-z0-9._-]+|index\.php)$ - [L]
+RewriteRule ^(assets/[a-zA-Z0-9._-]+|index\.php)$ - [L]
 RewriteRule ^ index.php [END,QSA]

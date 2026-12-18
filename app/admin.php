@@ -208,6 +208,15 @@ switch ($tab) {
                 " · " .
                 statusFa($o["status"]);
             summaryItems($o);
+            if (!empty($o["customer_snapshot"])) {
+                $buyer = json_decode(secret($o["customer_snapshot"], true), true);
+                if ($buyer) {
+                    echo '<details><summary>مشخصات خریدار هنگام سفارش</summary><p>' .
+                        h($buyer["name"] . " " . $buyer["last_name"] . " · " . $buyer["phone"] . " · " . $buyer["email"]) .
+                        '</p><p>کد ملی <bdi dir="ltr">******' . h(substr($buyer["national_id"], -4)) .
+                        '</bdi></p><p>' . h($buyer["address"] . " · کد پستی " . $buyer["postal_code"]) . '</p></details>';
+                }
+            }
             if ($o["status"] === "paid") {
                 if ($o["address"]) {
                     form("ship", $o["id"], "row");
@@ -244,7 +253,7 @@ switch ($tab) {
     case "users":
         foreach (q("SELECT * FROM users ORDER BY id DESC") as $u) {
             echo '<div class="box line">' .
-                h($u["name"] . " " . $u["email"]) .
+                h($u["name"] . " " . ($u["last_name"] ?? "") . " · " . $u["email"] . " · " . $u["phone"]) .
                 " · " .
                 ($u["verified"] ? "تأیید شده" : "تأیید نشده");
             if (!$u["admin"]) {

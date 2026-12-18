@@ -9,3 +9,5 @@ CREATE TABLE mail(id INT AUTO_INCREMENT PRIMARY KEY,recipient VARCHAR(190),subje
 CREATE TABLE events(id INT AUTO_INCREMENT PRIMARY KEY,created DATETIME DEFAULT CURRENT_TIMESTAMP,actor INT,event VARCHAR(190));
 CREATE TABLE throttle(k CHAR(64) PRIMARY KEY,n INT,until_at DATETIME);
 INSERT INTO categories(title) VALUES ('دیجیتال'),('مد و پوشاک'),('خانه و کار'),('فایل دانلودی');
+ALTER TABLE users ADD COLUMN last_name VARCHAR(100) NOT NULL DEFAULT '', ADD COLUMN national_id VARCHAR(128) NULL, ADD COLUMN postal_code CHAR(10) NULL;
+ALTER TABLE orders ADD COLUMN customer_snapshot TEXT NULL;

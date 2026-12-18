@@ -211,6 +211,61 @@ function authMail($u, $purpose)
         $label . "\n" . url("$purpose?t=$t") . "\nاعتبار یک ساعت",
     );
 }
+function customerDigits($value)
+{
+    return strtr($value, array_combine(
+        mb_str_split("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩"),
+        str_split("01234567890123456789")
+    ));
+}
+function validNationalId($id)
+{
+    if (!preg_match('/^[0-9]{10}$/D', $id) || count(count_chars($id, 1)) === 1) {
+        return false;
+    }
+    $sum = 0;
+    for ($i = 0; $i < 9; $i++) {
+        $sum += (int) $id[$i] * (10 - $i);
+    }
+    $r = $sum % 11;
+    return (int) $id[9] === ($r < 2 ? $r : 11 - $r);
+}
+function customerDetails($user)
+{
+    $data = [
+        "name" => post("name", 100),
+        "last_name" => post("last_name", 100),
+        "phone" => customerDigits(post("phone", 20)),
+        "postal_code" => customerDigits(post("postal_code", 20)),
+        "address" => post("address", 1000),
+        "email" => $user["email"],
+    ];
+    // Keep non-ID fields for one redisplay after a validation error.
+    $_SESSION["customerDraft"] = secret(json_encode([$user["id"], $data], JSON_THROW_ON_ERROR));
+    foreach (["name", "last_name"] as $field) {
+        check(preg_match('/\p{L}/u', $data[$field]), "نام و نام خانوادگی را جداگانه وارد کنید.");
+    }
+    check(preg_match('/^09[0-9]{9}$/D', $data["phone"]), "شماره موبایل باید ۱۱ رقم باشد و با ۰۹ شروع شود.");
+    check(preg_match('/^[0-9]{10}$/D', $data["postal_code"]), "کد پستی را با ۱۰ رقم وارد کنید.");
+    check(mb_strlen($data["address"]) >= 10, "نشانی پستی کامل را وارد کنید.");
+    check(post("email", 190) === $user["email"], "ایمیل باید با ایمیل حساب شما یکسان باشد.");
+    $id = customerDigits(post("national_id", 20));
+    if ($id === "" && !empty($user["national_id"])) {
+        $id = secret($user["national_id"], true);
+    }
+    check(validNationalId($id), "کد ملی ۱۰ رقمی معتبر وارد کنید.");
+    $data["national_id"] = $id;
+    unset($_SESSION["customerDraft"]);
+    return $data;
+}
+function saveCustomer($uid, $data)
+{
+    q(
+        "UPDATE users SET name=?,last_name=?,phone=?,national_id=?,address=?,postal_code=? WHERE id=?",
+        $data["name"], $data["last_name"], $data["phone"], secret($data["national_id"]),
+        $data["address"], $data["postal_code"], $uid
+    );
+}
 function accountAction($a)
 {
     global $me, $db;
@@ -291,14 +346,8 @@ function accountAction($a)
         go("login");
     }
     if ($a === "profile" && $me) {
-        q(
-            "UPDATE users SET name=?,phone=?,address=? WHERE id=?",
-            post("name", 100),
-            post("phone", 20),
-            post("address"),
-            $me["id"],
-        );
-        go("account", "ذخیره شد.");
+        saveCustomer($me["id"], customerDetails($me));
+        go($GLOBALS["page"] === "cart" ? "cart" : "account", "مشخصات مشتری ذخیره شد.");
     }
 }
 function newPass()

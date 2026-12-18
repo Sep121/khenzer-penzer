@@ -81,25 +81,41 @@ try {
     http("product?id=7", ["action" => "add", "id" => 7], 303);
     $cart = http("cart");
     expect(
-        !str_contains($cart, 'name="address"') &&
+        str_contains($cart, 'name="address"') &&
+            str_contains($cart, 'name="national_id"') &&
             str_contains($cart, 'value="49000"'),
         "digital only",
     );
+    $fields = [
+        "action" => "buy",
+        "name" => "مشتری",
+        "last_name" => "آزمایشی",
+        "email" => $email,
+        "phone" => "۰۹۱۲۰۰۰۰۰۰۰",
+        "national_id" => "۰۰۱۲۳۴۵۶۷۹",
+        "postal_code" => "١٢٣٤٥٦٧٨٩٠",
+        "address" => "آدرس آزمایشی برای ارسال",
+    ];
+    foreach (["national_id" => "0012345678", "phone" => "1234", "postal_code" => "", "email" => "fake@example.test", "last_name" => "", "address" => "", "name" => ""] as $k => $bad) {
+        http("cart", [$k => $bad, "total" => 49000] + $fields, 303);
+        expect(!row("SELECT id FROM orders WHERE uid=?", $uid), "reject invalid $k");
+    }
+    http("account", ["action" => "profile"] + $fields, 303);
+    $profile = http("account");
+    expect(str_contains($profile, "******5679") && !str_contains($profile, "0012345679"), "masked ID");
+    unset($fields["national_id"]);
     http("product?id=1", ["action" => "add", "id" => 1], 303);
     $cart = http("cart");
     $total = 1190000 + 49000 + opt("shipping");
     expect(str_contains($cart, 'value="' . $total . '"'), "mixed shipping");
-    $fields = [
-        "action" => "buy",
-        "name" => "مشتری",
-        "phone" => "09120000000",
-        "address" => "آدرس آزمایشی برای ارسال",
-    ];
     http("cart", $fields + ["total" => 1], 303);
     expect(!row("SELECT * FROM orders WHERE uid=?", $uid), "price validation");
     http("cart", $fields + ["total" => $total], 303);
     $o = row("SELECT * FROM orders WHERE uid=?", $uid);
     expect(($o["status"] ?? "") === "paid", "paid");
+    $snapshot = json_decode(secret($o["customer_snapshot"], true), true);
+    expect($snapshot["national_id"] === "0012345679" && $snapshot["phone"] === "09120000000" &&
+        $snapshot["postal_code"] === "1234567890" && str_contains($o["address"], "1234567890"), "order customer details");
     $p = row("SELECT * FROM payments WHERE oid=?", $o["id"]);
     expect(str_contains(http("account"), $p["ref"]), "payment reference visible");
     settle($p, "duplicate");

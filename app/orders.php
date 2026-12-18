@@ -59,8 +59,9 @@ function checkout()
     global $me, $db;
     check($me && $me["verified"], "ابتدا ایمیل حساب خود را تأیید کنید.");
     check(paymentEnabled(), "درگاه هنوز فعال نشده است.");
+    $customer = customerDetails($me);
     limit("checkout", 6);
-    $id = tx(function () use ($me, $db) {
+    $id = tx(function () use ($me, $db, $customer) {
         [$rows, $total, $fee, $physical] = cart(true);
         check(
             $rows && $total === num("total", 9000000000000),
@@ -68,22 +69,18 @@ function checkout()
         );
         $address = "";
         if ($physical) {
-            $phone = post("phone", 20);
-            check(
-                post("name", 100) &&
-                    preg_match('/^09[0-9]{9}$/D', $phone) &&
-                    mb_strlen(post("address")) >= 10,
-                "نام، شماره همراه و نشانی کامل را وارد کنید.",
-            );
-            $address = post("name") . " | " . $phone . " | " . post("address");
+            $address = $customer["name"] . " " . $customer["last_name"] . " | " .
+                $customer["phone"] . " | " . $customer["address"] . " | کد پستی " . $customer["postal_code"];
         }
+        saveCustomer($me["id"], $customer);
         q(
-            "INSERT INTO orders(uid,total,shipping,address,stage,expires) VALUES(?,?,?,?,?,NOW()+INTERVAL 30 MINUTE)",
+            "INSERT INTO orders(uid,total,shipping,address,stage,customer_snapshot,expires) VALUES(?,?,?,?,?,?,NOW()+INTERVAL 30 MINUTE)",
             $me["id"],
             $total,
             $fee,
             $address,
             $physical ? "آماده‌سازی" : "دانلودی",
+            secret(json_encode($customer, JSON_THROW_ON_ERROR)),
         );
         $id = $db->lastInsertId();
         foreach ($rows as $p) {

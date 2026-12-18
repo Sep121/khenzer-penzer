@@ -4,7 +4,7 @@
 <title><?= h(opt("title")) ?> | فروشگاه اینترنتی</title>
 <link rel="icon" href="<?= img(opt("logo") ?: "logo.svg") ?>">
 <script src="<?= img("theme.js") ?>"></script>
-<link rel="stylesheet" href="<?= img("site.css") ?>?v=3"><script defer src="<?= img(
+<link rel="stylesheet" href="<?= img("site.css") ?>?v=4"><script defer src="<?= img(
     "site.js",
 ) ?>?v=2"></script></head>
 <body><header><div class="wrap top">
@@ -221,17 +221,19 @@ break;
             "</h3>";
         if (!paymentEnabled()) {
             echo "<aside>پرداخت آنلاین فعلاً غیرفعال است. سبد خرید شما محفوظ می‌ماند.</aside>";
-        } elseif (!$me) {
+        }
+        if (!$me) {
             linkTo("login", "ورود و ادامه خرید", "btn");
         } elseif (!$me["verified"]) {
             linkTo("resend", "تأیید ایمیل برای ادامه");
         } else {
-            form("buy", 0, "box stack");
+            form(paymentEnabled() ? "buy" : "profile", 0, "box stack");
+            echo '<h2>مشخصات خریدار</h2><small>برای ثبت سفارش همهٔ مشخصات لازم است. اطلاعات شما برای خرید بعدی در حساب ذخیره می‌شود.</small>';
             hidden("total", $total);
-            if ($physical) {
-                addressFields($me);
-            }
-            endForm(
+            addressFields($me);
+            if (!paymentEnabled()) {
+                endForm("ذخیره مشخصات");
+            } else endForm(
                 opt("mode") === "local"
                     ? "شبیه‌سازی پرداخت بدون دریافت وجه"
                     : "پرداخت با زرین‌پال",

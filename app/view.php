@@ -160,9 +160,26 @@ function grid($products)
 }
 function addressFields($u)
 {
-    field("name", "نام و نام خانوادگی", $u["name"]);
-    field("phone", "تلفن همراه", $u["phone"], "tel");
-    area("address", "نشانی کامل و کد پستی", $u["address"]);
+    if (isset($_SESSION["customerDraft"])) {
+        $draft = json_decode(secret($_SESSION["customerDraft"], true), true);
+        unset($_SESSION["customerDraft"]);
+        if (($draft[0] ?? null) === $u["id"]) {
+            $u = $draft[1] + $u;
+        }
+    }
+    $saved = secret($u["national_id"] ?? "", true);
+    $digits = 'dir="ltr" inputmode="numeric" pattern="[0-9۰-۹٠-٩]{10}" maxlength="10"';
+    echo '<div class="customer-fields">';
+    field("name", "نام", $u["name"], "text", 'required maxlength="100" autocomplete="given-name"');
+    field("last_name", "نام خانوادگی", $u["last_name"] ?? "", "text", 'required maxlength="100" autocomplete="family-name"');
+    field("phone", "شماره موبایل", $u["phone"], "tel", 'dir="ltr" required autocomplete="tel-national" placeholder="09123456789" maxlength="11" pattern="[0۰٠][9۹٩][0-9۰-۹٠-٩]{9}"');
+    field("national_id", $saved ? "کد ملی جدید (اختیاری)" : "کد ملی", "", "text",
+        $digits . ' autocomplete="off" ' . ($saved ? 'placeholder="******' . h(substr($saved, -4)) . '"' : 'required placeholder="۱۰ رقم"'));
+    field("postal_code", "کد پستی", $u["postal_code"] ?? "", "text", $digits . ' required autocomplete="postal-code" placeholder="۱۰ رقم"');
+    field("email", "ایمیل حساب", $u["email"], "email", 'dir="ltr" required readonly autocomplete="email"');
+    echo '</div><label>نشانی پستی کامل<textarea name="address" required minlength="10" maxlength="1000" autocomplete="street-address" placeholder="استان، شهر، خیابان، کوچه، پلاک و واحد">' .
+        h($u["address"]) . '</textarea></label>';
+    if ($saved) echo '<small>برای حفظ کد ملی ثبت‌شده، کادر کد ملی جدید را خالی بگذارید.</small>';
 }
 function summaryItems($o)
 {

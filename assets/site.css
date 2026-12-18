@@ -325,6 +325,15 @@ label {
 .stack {
   gap: 16px;
 }
+.customer-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 16px;
+}
+.customer-fields input[readonly] {
+  background: var(--field);
+  color: var(--muted);
+}
 label {
   font-size: 14px;
   color: var(--muted);

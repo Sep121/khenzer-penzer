@@ -1,4 +1,25 @@
 const one = (s) => document.querySelector(s);
+const menu = one(".category-toggle");
+menu.onclick = () => {
+  menu.setAttribute("aria-expanded", String(menu.getAttribute("aria-expanded") !== "true"));
+};
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && menu.getAttribute("aria-expanded") === "true") {
+    menu.setAttribute("aria-expanded", "false");
+    menu.focus();
+  }
+});
+const trashDialog = one("#trash-dialog");
+if (trashDialog) {
+  document.querySelectorAll("[data-product]").forEach((button) => {
+    button.onclick = () => {
+      trashDialog.querySelector("b").textContent = button.dataset.title;
+      trashDialog.querySelector('[name="id"]').value = button.dataset.product;
+      trashDialog.showModal();
+    };
+  });
+  trashDialog.querySelector(".cancel").onclick = () => trashDialog.close();
+}
 const slides = document.querySelectorAll(".hero article");
 let slide = 0;
 function next() {

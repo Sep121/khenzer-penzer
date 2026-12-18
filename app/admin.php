@@ -54,21 +54,47 @@ switch ($tab) {
         );
         break;
     case "products":
-        linkTo("admin?tab=edit", "+ افزودن محصول", "btn");
-        foreach (q("SELECT * FROM products ORDER BY id DESC") as $p) {
-            echo '<div class="box row"><img class="mini" src="' .
+        $trash = isset($_GET["trash"]);
+        echo '<div class="line">';
+        if ($trash) {
+            echo '<h2>سطل زباله</h2>';
+            linkTo("admin?tab=products", "بازگشت به کالاها");
+        } else {
+            linkTo("admin?tab=edit", "+ افزودن محصول", "btn");
+            $count = q("SELECT COUNT(*) FROM products WHERE active=-1")->fetchColumn();
+            linkTo("admin?tab=products&trash=1", "سطل زباله (" . fa($count) . ")");
+        }
+        echo '</div>';
+        $where = $trash ? "active=-1" : "active>=0";
+        $products = q("SELECT * FROM products WHERE $where ORDER BY id DESC")->fetchAll();
+        if (!$products) echo $trash ? "<p>سطل زباله خالی است.</p>" : "<p>کالایی ثبت نشده است.</p>";
+        foreach ($products as $p) {
+            echo '<div class="box product-row"><img class="mini" src="' .
                 img($p["image"]) .
-                '" alt=""> #' .
+                '" alt=""><div>#' .
                 fa($p["id"]) .
                 " " .
                 h($p["title"]) .
                 " · " .
-                ($p["active"] ? "فعال" : "مخفی") .
+                ($trash ? "حذف‌شده" : ($p["active"] ? "فعال" : "مخفی")) .
                 " · " .
                 money($p["sale"] ?: $p["price"]);
-            linkTo("admin?tab=edit&id=" . $p["id"], "ویرایش");
-            echo "</div>";
+            echo '</div><div class="product-actions">';
+            if ($trash) {
+                button("restoreProduct", $p["id"], "بازگردانی به حالت مخفی");
+            } else {
+                linkTo("admin?tab=edit&id=" . $p["id"], "ویرایش", "outline");
+                echo '<button type="button" class="remove" data-product="' . $p["id"] . '" data-title="' . h($p["title"]) . '">حذف</button>';
+            }
+            echo "</div></div>";
         }
+        if ($trash) break;
+        echo '<dialog id="trash-dialog" aria-labelledby="trash-title"><h2 id="trash-title">حذف کالا</h2>
+            <p>«<b></b>» به سطل زباله منتقل شود؟</p>
+            <p>سوابق سفارش‌ها و دسترسی خریداران به دانلود حفظ می‌شود.</p>';
+        form("trashProduct", 0, "row");
+        echo '<button type="button" class="cancel" autofocus>انصراف</button>
+            <button name="confirm" value="yes">تأیید حذف</button></form></dialog>';
         echo "<h2>دسته‌بندی‌ها</h2>";
         foreach (array_merge([["id" => 0, "title" => ""]], $cats) as $c) {
             form("category", $c["id"], "row");
@@ -78,7 +104,11 @@ switch ($tab) {
         break;
     case "edit":
         $tab = "products";
-        $p = $id ? row("SELECT * FROM products WHERE id=?", $id) : [];
+        $p = $id ? row("SELECT * FROM products WHERE id=? AND active>=0", $id) : [];
+        if ($id && !$p) {
+            echo "<p>این کالا حذف شده یا وجود ندارد.</p>";
+            break;
+        }
         form("product", $id, "box stack");
         if ($id) {
             hidden("kind", $p["kind"]);

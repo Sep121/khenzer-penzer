@@ -1,9 +1,11 @@
+<?php if ($page === "cart") $cartView = cart(); ?>
 <!doctype html>
 <html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title><?= h(opt("title")) ?> | فروشگاه اینترنتی</title>
-<link rel="stylesheet" href="<?= img("site.css") ?>"><script defer src="<?= img(
+<script src="<?= img("theme.js") ?>"></script>
+<link rel="stylesheet" href="<?= img("site.css") ?>?v=2"><script defer src="<?= img(
     "site.js",
-) ?>"></script></head>
+) ?>?v=2"></script></head>
 <body><header><div class="wrap top">
 <a class="brand" href="<?= url() ?>"><img src="<?= img(
     opt("logo") ?: "logo.svg",
@@ -13,7 +15,7 @@
 ) ?>" placeholder="جستجو در خنزر پنزر..." aria-label="جستجوی کالا" autocomplete="off"><button aria-label="جستجو"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="M15 15L21 21"/></svg></button><div id="results"></div></form>
 <?php
 if ($admin) {
-    linkTo("admin", "مدیریت");
+    linkTo("admin", "مدیریت", "admin-link");
 }
 linkTo(
     $me ? "account" : "login",
@@ -21,17 +23,23 @@ linkTo(
     "outline",
 );
 ?>
+<button id="theme" type="button" aria-label="حالت تاریک">
+<svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z"/></svg>
+<svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
+</button>
 <a class="basket" href="<?= url(
     "cart",
 ) ?>" aria-label="سبد خرید"><svg viewBox="0 0 24 24"><path d="M2 3h3l3 13h12l2-10H6M10 20a1 1 0 1 1-2 0 1 1 0 1 1 2 0M20 20a1 1 0 1 1-2 0 1 1 0 1 1 2 0"/></svg><em><?= fa(
     array_sum($_SESSION["cart"] ?? []),
 ) ?></em></a>
-</div><nav class="wrap"><?php
-linkTo("shop", "☰  همه کالاها");
+</div><nav class="wrap catalog" aria-label="دسته‌بندی کالاها">
+<button type="button" class="category-toggle" aria-expanded="false" aria-controls="categories">☰ دسته‌بندی‌ها</button>
+<div id="categories"><?php
+linkTo("shop", "همه کالاها");
 foreach ($cats as $c) {
     linkTo("shop?cat=" . $c["id"], $c["title"]);
 }
-linkTo("shop?discount=1", "٪  پیشنهادهای ویژه", "hot");
+?></div><?php linkTo("shop?discount=1", "٪  پیشنهادهای ویژه", "hot");
 ?></nav></header>
 <main class="wrap">
 <?php
@@ -44,7 +52,7 @@ if ($flash) {
 switch ($page): case "": ?>
 <section class="hero">
 <?php foreach (["", "2"] as $suffix):
-    if (!opt("banner" . $suffix)) {
+    if (!opt("banner" . $suffix) || !row("SELECT id FROM products WHERE id=? AND active=1", (int) opt("link" . $suffix))) {
         continue;
     } ?>
 <article><img src="<?= img(
@@ -180,7 +188,7 @@ grid(
 break;
 
     case "cart":
-        [$rows, $total, $fee, $physical] = cart();
+        [$rows, $total, $fee, $physical] = $cartView;
         echo "<h1>سبد خرید</h1>";
         if (!$rows) {
             echo "سبد شما خالی است. ";

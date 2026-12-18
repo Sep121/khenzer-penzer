@@ -29,8 +29,26 @@ function manage($a, $id)
 {
     global $cfg, $me;
     switch ($a) {
+        // products.active: 1 published, 0 hidden, -1 trashed. Keep order references intact.
+        case "trashProduct":
+        case "restoreProduct":
+            $trash = $a === "trashProduct";
+            if ($trash) {
+                check(post("confirm") === "yes", "حذف را تأیید کنید.");
+            }
+            tx(function () use ($trash, $id, $a) {
+                $sql = $trash
+                    ? "UPDATE products SET active=-1 WHERE id=? AND active IN (0,1)"
+                    : "UPDATE products SET active=0 WHERE id=? AND active=-1";
+                check(q($sql, $id)->rowCount() === 1, "وضعیت کالا تغییر کرده است.");
+                logEvent($a . " #" . $id);
+            });
+            go("admin?tab=products", $trash
+                ? "کالا به سطل زباله منتقل شد."
+                : "کالا به صورت مخفی بازگردانده شد.");
+            break;
         case "product":
-            $old = $id ? row("SELECT * FROM products WHERE id=?", $id) : [];
+            $old = $id ? row("SELECT * FROM products WHERE id=? AND active>=0", $id) : [];
             check(!$id || $old);
             $kind = post("kind");
             check(
@@ -82,7 +100,7 @@ function manage($a, $id)
             }
             q(
                 $id
-                    ? "UPDATE products SET $fields WHERE id=?"
+                    ? "UPDATE products SET $fields WHERE id=? AND active>=0"
                     : "INSERT INTO products SET $fields",
                 ...$values,
             );

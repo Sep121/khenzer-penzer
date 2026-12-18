@@ -8,6 +8,17 @@ if ($cfg["local"] && !in_array($_SERVER["REMOTE_ADDR"], ["::1", "127.0.0.1"])) {
     exit();
 }
 $prefix = parse_url($base, PHP_URL_PATH) ?: "";
+// Loopback aliases are distinct origins for CSP, cookies and form submissions.
+// Only use a known loopback name; never build production links from Host.
+if ($cfg["local"]) {
+    $host = strtolower($_SERVER["HTTP_HOST"] ?? "");
+    if (preg_match('/^(localhost|127\.0\.0\.1|\[::1\])(?::[0-9]{1,5})?$/D', $host, $match)) {
+        $secure = !empty($_SERVER["HTTPS"]) && $_SERVER["HTTPS"] !== "off";
+        $port = (int) $_SERVER["SERVER_PORT"];
+        $base = ($secure ? "https://" : "http://") . $match[1]
+            . ($port === ($secure ? 443 : 80) ? "" : ":" . $port) . $prefix;
+    }
+}
 $page = trim(
     substr(explode("?", $_SERVER["REQUEST_URI"])[0], strlen($prefix)),
     "/",

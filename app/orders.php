@@ -58,7 +58,7 @@ function checkout()
 {
     global $me, $db;
     check($me && $me["verified"], "ابتدا ایمیل حساب خود را تأیید کنید.");
-    check(opt("mode") !== "off", "درگاه هنوز فعال نشده است.");
+    check(paymentEnabled(), "درگاه هنوز فعال نشده است.");
     limit("checkout", 6);
     $id = tx(function () use ($me, $db) {
         [$rows, $total, $fee, $physical] = cart(true);
@@ -111,6 +111,28 @@ function checkout()
     unset($_SESSION["cart"]);
     startPayment($id);
 }
+function paymentEnabled()
+{
+    global $cfg;
+    return opt("mode") === "live" ||
+        ($cfg["local"] && in_array(opt("mode"), ["sandbox", "local"], true));
+}
+function paymentRequest($mode, $merchant, $tomans, $description)
+{
+    return gateway($mode, "request", [
+        "merchant_id" => $merchant,
+        "amount" => $tomans * 10,
+        "currency" => "IRR",
+        "description" => $description,
+        "callback_url" => url("callback"),
+    ]);
+}
+function validPaymentRequest($data, $mode)
+{
+    return ($data["code"] ?? 0) === 100 &&
+        preg_match('/^[a-zA-Z0-9]{36}$/D', $data["authority"] ?? "") &&
+        ($mode === "sandbox" ? $data["authority"][0] === "S" : $data["authority"][0] === "A");
+}
 function gateway($mode, $action, $payload)
 {
     $host = $mode === "sandbox" ? "sandbox" : "payment";
@@ -126,13 +148,17 @@ function gateway($mode, $action, $payload)
         CURLOPT_CONNECTTIMEOUT => 5,
         CURLOPT_TIMEOUT => 15,
     ]);
-    $data = json_decode(curl_exec($ch) ?: "{}", true);
-    if (empty($data["data"])) {
+    $httpBody = curl_exec($ch);
+    $status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $data = json_decode($httpBody ?: "{}", true);
+    if ($status !== 200 || empty($data["data"])) {
+        $code = (int) ($data["errors"]["code"] ?? 0);
         logEvent(
-            "زرین پال " . $action . " " . (int) ($data["errors"]["code"] ?? 0),
+            "زرین پال $action $code HTTP $status cURL " . curl_errno($ch),
         );
+        return ["error" => $code];
     }
-    return $data["data"] ?? [];
+    return $data["data"];
 }
 function startPayment($id)
 {
@@ -143,13 +169,14 @@ function startPayment($id)
         $me["id"],
     );
     check(
-        $o && opt("mode") !== "off",
+        $o && paymentEnabled(),
         "زمان پرداخت پایان یافته یا درگاه غیرفعال است.",
     );
     $p = row(
         "SELECT * FROM payments WHERE oid=? AND state IN ('open','checking') ORDER BY id DESC LIMIT 1",
         $id,
     );
+    check(!$p || $p["mode"] === opt("mode"), "محیط پرداخت این سفارش تغییر کرده است.");
     if ($p && $p["state"] === "checking") {
         finishPayment($p["authority"]);
     }
@@ -169,17 +196,8 @@ function startPayment($id)
             settle($test, "TEST-" . $test["id"]);
             go("account", "شبیه‌سازی محلی انجام شد. وجهی دریافت نشد.");
         }
-        $data = gateway($mode, "request", [
-            "merchant_id" => secret(opt("merchant"), true),
-            "amount" => $o["total"] * 10,
-            "currency" => "IRR",
-            "description" => "سفارش $id",
-            "callback_url" => url("callback"),
-        ]);
-        if (
-            ($data["code"] ?? 0) != 100 ||
-            !preg_match('/^[a-zA-Z0-9]{10,90}$/D', $data["authority"] ?? "")
-        ) {
+        $data = paymentRequest($mode, secret(opt("merchant"), true), $o["total"], "سفارش $id");
+        if (!validPaymentRequest($data, $mode)) {
             go(
                 "account",
                 "اتصال به درگاه انجام نشد. از سفارش‌ها دوباره تلاش کنید.",
@@ -208,7 +226,7 @@ function finishPayment($authority, $background = false)
         "SELECT p.*,o.total FROM payments p JOIN orders o ON o.id=p.oid WHERE BINARY authority=?",
         $authority,
     );
-    check($p && $p["mode"] !== "local", "تراکنش یافت نشد.");
+    check($p && ($p["mode"] === "live" || ($GLOBALS["cfg"]["local"] && $p["mode"] === "sandbox")), "تراکنش یافت نشد.");
     if ($background && $p["state"] === "paid") {
         return;
     }
@@ -224,7 +242,12 @@ function finishPayment($authority, $background = false)
         "amount" => $p["total"] * 10,
         "authority" => $authority,
     ]);
-    if (!in_array($v["code"] ?? 0, [100, 101]) || empty($v["ref_id"])) {
+    if (!in_array($v["code"] ?? 0, [100, 101], true) || empty($v["ref_id"])) {
+        if (($v["error"] ?? null) === -51) {
+            q("UPDATE payments SET state='failed' WHERE id=? AND state='checking'", $p["id"]);
+            if ($background) return;
+            go("account", "پرداخت ناموفق بود. از سفارش‌ها دوباره تلاش کنید.");
+        }
         if ($background) {
             return;
         }

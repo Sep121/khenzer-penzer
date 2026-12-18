@@ -48,6 +48,11 @@ $email = token() . "@example.test";
 $pass = token();
 $start = row("SELECT stock FROM products WHERE id=1")["stock"];
 try {
+    $live = ["code" => 100, "authority" => "A" . str_repeat("0", 35)];
+    $sandbox = ["code" => 100, "authority" => "S" . str_repeat("0", 35)];
+    expect(validPaymentRequest($live, "live") && validPaymentRequest($sandbox, "sandbox"), "authority format");
+    expect(!validPaymentRequest($sandbox, "live") && !validPaymentRequest(["error" => -11], "live"), "reject sandbox and inactive terminal");
+    http("callback?Authority=" . $live["authority"] . "&Status=invalid", null, 400);
     expect(dateFa("2026-03-21 00:00:00") === fa("1405/01/01 00:00"), "Jalali");
     http("private/config.php", null, 403);
     http("register");
@@ -96,6 +101,7 @@ try {
     $o = row("SELECT * FROM orders WHERE uid=?", $uid);
     expect(($o["status"] ?? "") === "paid", "paid");
     $p = row("SELECT * FROM payments WHERE oid=?", $o["id"]);
+    expect(str_contains(http("account"), $p["ref"]), "payment reference visible");
     settle($p, "duplicate");
     expect(
         q(

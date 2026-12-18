@@ -69,14 +69,18 @@ try {
         download($key);
     }
     if ($page === "callback") {
-        if (($_GET["Status"] ?? "") !== "OK") {
+        $authority = $_GET["Authority"] ?? "";
+        $status = $_GET["Status"] ?? "";
+        check(is_string($authority) && preg_match('/^[a-zA-Z0-9]{36}$/D', $authority)
+            && in_array($status, ["OK", "NOK"], true), "اطلاعات بازگشت پرداخت معتبر نیست.");
+        if ($status === "NOK") {
             q(
                 "UPDATE payments SET state='cancelled' WHERE BINARY authority=? AND state='open'",
-                $_GET["Authority"] ?? "",
+                $authority,
             );
             go("account", "پرداخت لغو شد.");
         }
-        finishPayment($_GET["Authority"] ?? "");
+        finishPayment($authority);
     }
     if ($_SERVER["REQUEST_METHOD"] === "POST") {
         if (!hash_equals($_SESSION["csrf"], post("csrf"))) {
@@ -164,7 +168,7 @@ try {
                 "account",
                 "forgot",
             ])
-                ? $page
+                ? ($page === "admin" && ($a ?? "") === "payment" ? "admin?tab=payment" : $page)
                 : "",
             $msg,
         );

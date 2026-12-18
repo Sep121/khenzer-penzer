@@ -258,8 +258,13 @@ switch ($tab) {
         }
         break;
     case "payment":
+        $production = !$cfg["local"];
+        echo '<p>وضعیت فعلی درگاه · ' . (paymentEnabled() ? (opt("mode") === "live" ? "واقعی" : "آزمایشی") : "غیرفعال") . '</p>';
         form("payment", 0, "box stack");
-        pick(
+        if ($production) {
+            hidden("mode", "live");
+            echo '<p>مرچنت‌کد درگاه همین دامنه را وارد کنید. برای بررسی اتصال، یک درخواست پرداخت واقعی به مبلغ ۱۰٬۰۰۰ تومان ساخته می‌شود. هیچ سفارش یا برداشتی انجام نمی‌شود. پس از پذیرش درخواست، پرداخت برای مشتریان فعال خواهد شد.</p>';
+        } else pick(
             "mode",
             "وضعیت درگاه",
             ["off" => "غیرفعال", "sandbox" => "آزمایشی", "live" => "واقعی"] +
@@ -270,13 +275,18 @@ switch ($tab) {
         );
         field(
             "merchant",
-            "شناسه پذیرنده (برای حفظ مقدار قبلی خالی بگذارید)",
+            "مرچنت‌کد زرین‌پال (Merchant ID)" . (opt("merchant") ? " · برای حفظ شناسهٔ ذخیره‌شده خالی بگذارید" : ""),
             "",
             "password",
             'autocomplete="new-password"',
         );
-        echo h(url("callback"));
-        endForm();
+        echo '<div>آدرس بازگشت <bdi dir="ltr">' . h(url("callback")) . '</bdi></div>';
+        endForm($production ? "بررسی و فعال‌سازی پرداخت واقعی" : "ذخیره");
+        if ($production && paymentEnabled()) {
+            form("payment", 0, "inline");
+            hidden("mode", "off");
+            endForm("غیرفعال کردن درگاه");
+        }
         echo "<h2>تراکنش‌ها</h2>";
         foreach (q("SELECT * FROM payments ORDER BY id DESC") as $p) {
             echo '<p class="box">سفارش #' .

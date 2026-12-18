@@ -219,7 +219,9 @@ break;
             " · جمع کل " .
             money($total) .
             "</h3>";
-        if (!$me) {
+        if (!paymentEnabled()) {
+            echo "<aside>پرداخت آنلاین فعلاً غیرفعال است. سبد خرید شما محفوظ می‌ماند.</aside>";
+        } elseif (!$me) {
             linkTo("login", "ورود و ادامه خرید", "btn");
         } elseif (!$me["verified"]) {
             linkTo("resend", "تأیید ایمیل برای ادامه");

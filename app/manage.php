@@ -128,21 +128,46 @@ function manage($a, $id)
         case "payment":
             $mode = post("mode");
             check(
-                in_array($mode, ["off", "sandbox", "live"]) ||
-                    ($mode === "local" && $cfg["local"]),
+                in_array($mode, ["off", "live"], true) ||
+                    ($cfg["local"] && in_array($mode, ["local", "sandbox"], true)),
             );
+            if ($mode === "off") {
+                put("mode", "off");
+                break;
+            }
             $merchant = post("merchant") ?: secret(opt("merchant"), true);
             check(
                 in_array($mode, ["off", "local"]) ||
-                    preg_match('/^[a-f0-9-]{36}$/iD', $merchant),
-                "شناسه پذیرنده معتبر لازم است.",
+                    preg_match('/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/iD', $merchant),
+                "مرچنت‌کد ۳۶ کاراکتری زرین‌پال را با خط تیره‌ها وارد کنید.",
             );
             check(
                 $mode !== "live" || str_starts_with($cfg["url"], "https://"),
                 "درگاه واقعی به آدرس HTTPS نیاز دارد.",
             );
-            put("merchant", secret($merchant));
-            put("mode", $mode);
+            if ($mode === "live") {
+                $probe = paymentRequest("live", $merchant, 10000, "بررسی اتصال فروشگاه");
+                if (!validPaymentRequest($probe, "live")) {
+                    $code = $probe["error"] ?? 0;
+                    $reason = match ($code) {
+                        -9 => "پارامترهای درخواست پذیرفته نشد.",
+                        -10 => "مرچنت‌کد یا IP سرور را بررسی کنید.",
+                        -11 => "زرین‌پال هنوز درگاه را فعال نکرده است.",
+                        -12 => "تعداد درخواست‌ها زیاد است. بعداً امتحان کنید.",
+                        -14, -18 => "دامنهٔ ثبت‌شده در زرین‌پال با سایت مطابقت ندارد.",
+                        default => "اتصال یا پاسخ زرین‌پال را در رویدادها بررسی کنید.",
+                    };
+                    go("admin?tab=payment", "$reason کد $code · تنظیمات قبلی حفظ شد.");
+                }
+            }
+            tx(function () use ($merchant, $mode) {
+                put("merchant", secret($merchant));
+                put("mode", $mode);
+            });
+            if ($mode === "live") {
+                logEvent("فعال‌سازی زرین‌پال");
+                go("admin?tab=payment", "زرین‌پال درخواست را پذیرفت. پرداخت واقعی فعال شد.");
+            }
             break;
         case "smtp":
             check(

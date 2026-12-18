@@ -85,8 +85,10 @@ foreach (
     summaryItems($o);
     if ($o["status"] === "paid") {
         echo h($o["stage"] . " " . $o["tracking"]);
+        $payment = row("SELECT ref FROM payments WHERE oid=? AND state='paid'", $o["id"]);
+        if ($payment) echo '<p>شماره پیگیری پرداخت <bdi>' . h($payment["ref"]) . '</bdi></p>';
     }
-    if ($o["status"] === "pending") {
+    if ($o["status"] === "pending" && paymentEnabled()) {
         button("pay", $o["id"], "ادامه یا بررسی پرداخت");
     }
     echo "</section>";

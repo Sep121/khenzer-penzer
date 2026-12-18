@@ -6,6 +6,12 @@
 * {
   box-sizing: border-box;
 }
+@font-face {
+  font-family: "KP Vazir";
+  src: url("Vazir-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
 :root {
   color-scheme: light;
   --red: #c91b3c;
@@ -74,9 +80,10 @@ nav,
   padding: 21px 0 15px;
 }
 .brand {
+  font-family: "KP Vazir", v, sans-serif;
   font-size: 25px;
-  font-weight: 950;
-  letter-spacing: -1.4px;
+  font-weight: 700;
+  letter-spacing: normal;
   color: var(--red);
   gap: 8px;
   white-space: nowrap;

@@ -187,7 +187,7 @@ function sendMailQueue()
             }
             $mail->isHTML(true);
             $mail->AltBody = $plain;
-            $mail->Body = storeEmailHtml($m["subject"], $plain);
+            $mail->Body = storeEmailHtml($m["subject"], $plain, $mail);
             $mail->send();
             q("UPDATE mail SET sent=NOW(),body='' WHERE id=?", $m["id"]);
         } catch (Throwable) {
